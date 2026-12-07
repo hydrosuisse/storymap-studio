@@ -1,7 +1,7 @@
 // state.js — the studio's single store: story, sources, media, connection.
 import { GitHub } from "./github.js";
 import { makeCiter } from "./lib/cite.js";
-import { ORIG, emptyStory } from "./model.js";
+import { ORIG, templateStory, blankStory } from "./model.js";
 import { b64ToUtf8, utf8ToB64, fileToBase64, slugify, esc, debounce } from "./lib/util.js";
 
 export const STORY_PATH = "content/story.json";
@@ -45,7 +45,7 @@ function afterLoad(story, bib) {
   state.story = story;
   state.bib = bib || "";
   state.lang = ORIG(story);
-  state.chapterId = story.chapters[0] && story.chapters[0].id;
+  state.chapterId = story.chapters[0] ? story.chapters[0].id : null;
   state.blockId = null;
   rebuildCiter();
   state.dirty = false;
@@ -67,9 +67,17 @@ export async function loadDemo() {
   const [s, b] = await Promise.all([fetch("demo/story.json").then((r) => r.json()), bibRes.text()]);
   afterLoad(s, b);
 }
-export function newEmptyDemo() {
+const starter = (kind) => (kind === "blank" ? blankStory() : templateStory());
+export function newEmptyDemo(kind = "blank") {
   state.mode = "demo"; state.owner = "demo"; state.repo = "neu";
-  afterLoad(emptyStory(), "");
+  afterLoad(starter(kind), "");
+}
+// replace the story in the studio by «Leere Story» or «Storymap» (the sources stay);
+// nothing is written to the repository before «Speichern»
+export function restartStory(kind) {
+  const bib = state.bib;
+  afterLoad(starter(kind), bib);
+  markDirty();
 }
 
 // ------------------------------------------------------------ GitHub mode
@@ -87,7 +95,7 @@ export async function connectGitHub({ owner, repo, token, branch = "entwurf", ma
   state.baseStoryText = storyText;
   return { empty: false };
 }
-export function startNewStoryInRepo() { afterLoad(emptyStory(), ""); state.dirty = true; }
+export function startNewStoryInRepo(kind = "storymap") { afterLoad(starter(kind), ""); state.dirty = true; }
 
 // save = commit to the draft branch (story, sources, new media)
 export async function save(message) {

@@ -1,6 +1,6 @@
 // write.js — the writing view: chapters, text and blocks, settings panel.
-import { state, emit, markDirty } from "../state.js";
-import { tget, tset, ORIG, newBlock, findBlock, BLOCK_LABEL, nachweisRows } from "../model.js";
+import { state, emit, markDirty, restartStory } from "../state.js";
+import { tget, tset, ORIG, newBlock, findBlock, BLOCK_LABEL, nachweisRows, PARTS, PART_LABEL, hasPart, setPart, SUGGEST } from "../model.js";
 import { card, schema, presetBlock, MENU } from "../blocks.js";
 import { renderForm, h } from "../forms.js";
 import { command, closePopup } from "../richtext.js";
@@ -8,12 +8,13 @@ import { blockMenu, chapterSlug, refreshCitations } from "./common.js";
 import { esc, icon, debounce, ask } from "../lib/util.js";
 import { t } from "../lib/i18n.js";
 
-const COVER = "__cover";
+const COVER = "__cover", SETTINGS = "__settings";
 
 export function renderWrite(root) {
   const story = state.story;
-  if (!state.chapterId || (state.chapterId !== COVER && !story.chapters.find((c) => c.id === state.chapterId)))
-    state.chapterId = story.chapters[0] ? story.chapters[0].id : COVER;
+  const valid = (id) => (id === COVER && hasPart(story, "cover")) || id === SETTINGS || story.chapters.some((c) => c.id === id);
+  if (!state.chapterId || !valid(state.chapterId))
+    state.chapterId = story.chapters[0] ? story.chapters[0].id : hasPart(story, "cover") ? COVER : null;
   root.innerHTML = `
     <nav class="side" aria-label="${t("chapters")}"></nav>
     <main class="center">
@@ -41,26 +42,50 @@ export function renderWrite(root) {
   renderInspector(root.querySelector(".inspector"));
 }
 
-// ------------------------------------------------------------ chapters
+// ------------------------------------------------------------ chapters (left pane)
 function renderSide(el) {
   const story = state.story, lang = state.lang, orig = ORIG(story);
-  const rows = nachweisRows(story, orig);
+  const rows = hasPart(story, "bildnachweise") ? nachweisRows(story, orig) : [];
   const open = rows.filter((r) => r.status === "missing").length;
+  const start = story.settings.start;
+  const x = (k) => `<button class="side-x" data-rm="${k}" aria-label="${PART_LABEL[k]} entfernen" title="${PART_LABEL[k]} entfernen">&times;</button>`;
+  const autoItem = (k, view, extra) => hasPart(story, k)
+    ? `<div class="side-row"><a href="#" data-view="${view}" class="side-item">${PART_LABEL[k]} ${extra || ""}</a>${x(k)}</div>` : "";
+  const sugg = story.settings.suggestions || [];
+  const removed = PARTS.filter(([k]) => !hasPart(story, k) && !sugg.includes(k));
   el.innerHTML = `
+    <div class="side-start" role="group" aria-label="Neu beginnen">
+      <span class="side-start-l">Neu beginnen</span>
+      <button class="side-start-b${start === "blank" ? " is-on" : ""}" data-start="blank">Leere Story</button>
+      <button class="side-start-b${start === "storymap" ? " is-on" : ""}" data-start="storymap">Storymap</button>
+    </div>
     <div class="side-h">${t("chapters")}</div>
-    <a href="#" data-ch="${COVER}" class="side-item${state.chapterId === COVER ? " is-on" : ""}">${t("cover")}</a>
-    <ol class="side-list">${story.chapters.map((c, i) => `
+    ${hasPart(story, "cover") ? `<div class="side-row"><a href="#" data-ch="${COVER}" class="side-item${state.chapterId === COVER ? " is-on" : ""}">Titelbild</a>${x("cover")}</div>` : ""}
+    <ol class="side-list">${story.chapters.map((c) => `
       <li><a href="#" data-ch="${c.id}" class="side-item${c.id === state.chapterId ? " is-on" : ""}" ${c.id === state.chapterId ? 'aria-current="page"' : ""}>
         <span>${esc(tget(c.nav, lang, orig) || "Ohne Titel")}</span><span class="muted">${c.blocks.length}</span></a></li>`).join("")}
     </ol>
     <button class="side-add" id="add-ch">${t("addChapter")}</button>
-    <div class="side-h">${t("auto")}</div>
-    <a href="#" data-view="quellen" class="side-item">Quellen <span class="muted">${state.citer ? state.citer.usedOrder.length : 0}</span></a>
-    <a href="#" data-view="nachweise" class="side-item">Bildnachweise <span class="${open ? "warn" : "muted"}">${rows.length}${open ? " · " + open + " offen" : ""}</span></a>
-    <a href="#" data-view="nachweise" class="side-item">Tabellennachweise</a>
+    ${hasPart(story, "quellen") || hasPart(story, "bildnachweise") || hasPart(story, "tabellennachweise") ? `<div class="side-h">${t("auto")}</div>` : ""}
+    ${autoItem("quellen", "quellen", `<span class="muted">${state.citer ? state.citer.usedOrder.length : 0}</span>`)}
+    ${autoItem("bildnachweise", "nachweise", `<span class="${open ? "warn" : "muted"}">${rows.length}${open ? " · " + open + " offen" : ""}</span>`)}
+    ${autoItem("tabellennachweise", "nachweise", "")}
+    ${removed.length ? `<label class="side-readd"><span class="sr-only">Entfernten Teil wieder hinzufügen</span><select id="readd">
+      <option value="">+ Wieder hinzufügen …</option>${removed.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>` : ""}
+    ${sugg.length ? `<div class="side-h">Vorgeschlagene Bausteine</div>
+      <ul class="side-sugg">${sugg.filter((k) => SUGGEST[k]).map((k) => `<li><button class="sugg-add" data-add="${k}" title="${SUGGEST[k].label} hinzufügen">
+        <span aria-hidden="true">+</span> ${SUGGEST[k].label}</button><button class="side-x" data-drop="${k}" aria-label="Vorschlag ${SUGGEST[k].label} entfernen" title="Vorschlag entfernen">&times;</button></li>`).join("")}</ul>` : ""}
+    <div class="side-h">Story</div>
+    <a href="#" data-ch="${SETTINGS}" class="side-item${state.chapterId === SETTINGS ? " is-on" : ""}">Kopfzeile, Fusszeile, Sprachen</a>
     <a href="#" data-view="bausteine" class="side-item">Alle Bausteine</a>
-    <p class="side-note">Quellen: nur zitierte Einträge (APA 6). Nachweise: Vorschläge aus den Bausteinen, anpassbar.</p>`;
-  el.onclick = (e) => {
+    <p class="side-note">Quellen: nur zitierte Einträge (APA 6). Nachweise: Vorschläge aus den Bausteinen, anpassbar. Mit × entfernte Teile kommen über «Wieder hinzufügen» zurück.</p>`;
+  el.onclick = async (e) => {
+    const rm = e.target.closest("[data-rm]"), drop = e.target.closest("[data-drop]"), add = e.target.closest("[data-add]");
+    const st = e.target.closest("[data-start]");
+    if (st) return startOver(st.dataset.start);
+    if (rm) return removePart(rm.dataset.rm);
+    if (drop) { story.settings.suggestions = sugg.filter((k) => k !== drop.dataset.drop); markDirty(); emit("view"); return; }
+    if (add) return addSuggestion(add.dataset.add);
     const a = e.target.closest("a");
     if (a) {
       e.preventDefault();
@@ -68,18 +93,60 @@ function renderSide(el) {
       state.chapterId = a.dataset.ch; state.blockId = null; emit("view");
     }
   };
-  el.querySelector("#add-ch").onclick = () => {
-    const id = chapterSlug("kapitel", story.chapters.map((c) => c.id));
-    story.chapters.push({ id, nav: { [lang]: "Neues Kapitel" }, title: { [lang]: "Neues Kapitel" }, blocks: [newBlock("text", lang)] });
-    state.chapterId = id; state.blockId = null; markDirty(); emit("view");
-  };
+  const re = el.querySelector("#readd");
+  if (re) re.onchange = () => { if (re.value) addPart(re.value); };
+  el.querySelector("#add-ch").onclick = () => addChapter();
+}
+
+function addChapter(blocks) {
+  const story = state.story, lang = state.lang;
+  const id = chapterSlug("kapitel", story.chapters.map((c) => c.id));
+  story.chapters.push({ id, nav: { [lang]: "Neues Kapitel" }, title: { [lang]: "Neues Kapitel" }, blocks: blocks || [newBlock("text", lang)] });
+  state.chapterId = id; state.blockId = null; markDirty(); emit("view");
+  return story.chapters[story.chapters.length - 1];
+}
+function addPart(k) {
+  const story = state.story;
+  setPart(story, k, true);
+  if (story.settings.suggestions) story.settings.suggestions = story.settings.suggestions.filter((x) => x !== k);
+  if (k === "cover") { state.chapterId = COVER; state.blockId = null; }
+  markDirty(); emit("view");
+}
+async function removePart(k) {
+  const what = PART_LABEL[k];
+  if (!(await ask(`${what} aus der Story entfernen? Die Angaben bleiben gespeichert und sind wieder da, wenn Sie «${what}» später wieder hinzufügen.`, { ok: "Entfernen", danger: true }))) return;
+  setPart(state.story, k, false);
+  if (k === "cover" && state.chapterId === COVER) state.chapterId = null;
+  markDirty(); emit("view");
+}
+function addSuggestion(k) {
+  const story = state.story, sg = SUGGEST[k];
+  if (!sg) return;
+  if (sg.part) return addPart(k);
+  story.settings.suggestions = (story.settings.suggestions || []).filter((x) => x !== k);
+  if (k === "chapter") { addChapter(); return; }
+  let ch = story.chapters.find((c) => c.id === state.chapterId);
+  if (!ch) ch = story.chapters[story.chapters.length - 1] || addChapter([]);
+  const b = newBlock(k, state.lang);
+  ch.blocks.push(b);
+  state.chapterId = ch.id; state.blockId = b.id; markDirty();
+  if (k === "map" || k === "tour") { state.tourBlockId = b.id; state.view = "tour"; }
+  emit("view");
+}
+async function startOver(kind) {
+  const name = kind === "blank" ? "«Leere Story»" : "«Storymap» (die Vorlage)";
+  if (!(await ask(`Die Story im Studio durch ${name} ersetzen? Alle Kapitel, Bausteine und das Titelbild werden ersetzt; die Quellen-Bibliothek (quellen.bib) bleibt. Im Repository ändert sich erst etwas, wenn Sie speichern.`, { ok: "Ersetzen", danger: true }))) return;
+  restartStory(kind);
+  state.view = "write"; emit("all");
 }
 
 // ------------------------------------------------------------ document
 function renderDoc(el) {
   const story = state.story, lang = state.lang;
   if (state.chapterId === COVER) return renderCover(el);
+  if (state.chapterId === SETTINGS) return renderFrame(el);
   const ch = story.chapters.find((c) => c.id === state.chapterId);
+  if (!ch) return renderEmpty(el);
   const orig = ORIG(story);
   el.innerHTML = "";
   const nav = h("input", { class: "nav-input", value: tget(ch.nav, lang), placeholder: tget(ch.nav, orig), lang, "aria-label": "Name in der Navigation" });
@@ -160,7 +227,7 @@ function moveChapter(ch, d) {
 async function deleteChapter(ch) {
   if (!(await ask(`Kapitel «${tget(ch.nav, state.lang, ORIG(state.story))}» mit ${ch.blocks.length} Bausteinen löschen?`, { ok: "Löschen", danger: true }))) return;
   const a = state.story.chapters; a.splice(a.indexOf(ch), 1);
-  state.chapterId = a[0] ? a[0].id : COVER; markDirty(); emit("view");
+  state.chapterId = a[0] ? a[0].id : hasPart(state.story, "cover") ? COVER : null; markDirty(); emit("view");
 }
 
 // ------------------------------------------------------------ inspector
@@ -168,10 +235,11 @@ function renderInspector(el) {
   if (!el) return;
   closePopup();
   el.innerHTML = "";
-  if (state.chapterId === COVER) return renderSettingsPanel(el);
+  if (state.chapterId === COVER || state.chapterId === SETTINGS) return renderSettingsPanel(el);
   const x = state.blockId && findBlock(state.story, state.blockId);
   if (!x) {
     const ch = state.story.chapters.find((c) => c.id === state.chapterId);
+    if (!ch) return renderSettingsPanel(el);
     el.append(h("div", { class: "insp-head" }, h("div", {}, h("div", { class: "muted small" }, "Kapitel"), h("h2", {}, tget(ch.nav, state.lang, ORIG(state.story))))),
       renderForm(ch, [
         { key: "id", label: "Adresse des Kapitels (Anker)", type: "text", help: "Wird zu …/de/#" + ch.id + " – nur Kleinbuchstaben, Ziffern und Bindestriche." },
@@ -205,13 +273,43 @@ function renderCover(el) {
       { key: "creditLabel", label: "Beschreibung im Bildnachweis", type: "i18n" },
       { key: "credit", label: "Bildnachweis", type: "credit" },
     ]),
-    h("h2", { class: "doc-h" }, "Kopfzeile und Fusszeile"),
+    h("p", { class: "muted small" }, "Kopfzeile (Logo) und Fusszeile: links unter «Story»."));
+}
+
+function renderFrame(el) {
+  const story = state.story;
+  el.innerHTML = "";
+  el.append(h("h2", { class: "doc-h" }, "Kopfzeile und Fusszeile"),
     renderForm(story.settings, [
       { key: "logo", label: "Logo", type: "media", accept: "image/*" },
       { key: "logoAlt", label: "Name hinter dem Logo (für Screenreader)", type: "text" },
       { key: "logoHref", label: "Link des Logos", type: "url", placeholder: "https://…" },
       { key: "footer", label: "Fusszeile", type: "i18n" },
     ]));
+}
+
+// empty story: no chapter and no cover yet
+function renderEmpty(el) {
+  const story = state.story, sugg = (story.settings.suggestions || []).filter((k) => SUGGEST[k]);
+  el.innerHTML = "";
+  const grid = h("div", { class: "empty-grid" });
+  sugg.forEach((k) => {
+    const sg = SUGGEST[k];
+    const add = h("button", { class: "empty-card", onclick: () => addSuggestion(k) },
+      h("span", { class: "empty-ic", html: icon(sg.icon, 22) }), h("span", {}, sg.label), h("span", { class: "muted small" }, "Hinzufügen"));
+    const x = h("button", { class: "empty-x", "aria-label": `Vorschlag ${sg.label} entfernen`, title: "Vorschlag entfernen",
+      onclick: () => { story.settings.suggestions = story.settings.suggestions.filter((y) => y !== k); markDirty(); emit("view"); } }, "×");
+    grid.appendChild(h("div", { class: "empty-cell" }, add, x));
+  });
+  el.append(h("div", { class: "empty" },
+    h("h2", { class: "doc-h" }, "Leere Story"),
+    h("p", { class: "muted" }, sugg.length
+      ? "Womit soll die Story beginnen? Vorschläge anklicken, um sie hinzuzufügen, oder mit × aus der Liste nehmen. Alles lässt sich später wieder entfernen."
+      : "Noch keine Inhalte. Links ein Kapitel hinzufügen oder mit «Storymap» die Vorlage laden."),
+    sugg.length ? grid : "",
+    h("div", { class: "empty-actions" },
+      h("button", { class: "btn btn-primary", onclick: () => addChapter() }, "+ Kapitel hinzufügen"),
+      !hasPart(story, "cover") ? h("button", { class: "btn", onclick: () => addPart("cover") }, "+ Titelbild") : "")));
 }
 
 function renderSettingsPanel(el) {

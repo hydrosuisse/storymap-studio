@@ -1,6 +1,6 @@
 // common.js — shared bits of the views
-import { state, rebuildCiter } from "../state.js";
-import { ORIG, translatables, allBlocks } from "../model.js";
+import { state, rebuildCiter, markDirty, emit } from "../state.js";
+import { ORIG, translatables, allBlocks, hasPart, setPart, PART_LABEL } from "../model.js";
 import { MENU } from "../blocks.js";
 import { esc, icon, slugify } from "../lib/util.js";
 
@@ -68,4 +68,18 @@ export function statusChip(st) {
     suggested: ["chip-info", "Vorschlag"], custom: ["chip-ok", "Angepasst"] };
   const [c, l] = map[st] || ["", st];
   return `<span class="chip ${c}">${l}</span>`;
+}
+
+// banner for a part that was removed from the story (Quellen, Bildnachweise, Tabellennachweise)
+export function partBanner(root, keys) {
+  const off = keys.filter((k) => !hasPart(state.story, k));
+  if (!off.length) return;
+  const box = document.createElement("p");
+  box.className = "alert alert-info part-banner";
+  box.innerHTML = `${off.map((k) => "«" + PART_LABEL[k] + "»").join(" und ")} ${off.length > 1 ? "sind" : "ist"} zurzeit nicht Teil der Story und ${off.length > 1 ? "erscheinen" : "erscheint"} nicht auf der Seite. `;
+  const btn = document.createElement("button");
+  btn.className = "btn btn-small"; btn.textContent = "Wieder hinzufügen";
+  btn.onclick = () => { off.forEach((k) => setPart(state.story, k, true)); if (state.story.settings.suggestions) state.story.settings.suggestions = state.story.settings.suggestions.filter((x) => !off.includes(x)); markDirty(); emit("view"); };
+  box.appendChild(btn);
+  (root.querySelector(".page") || root).prepend(box);
 }

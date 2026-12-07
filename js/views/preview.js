@@ -2,7 +2,7 @@
 // citations, credits; embeds and published charts load live; maps and tours are built
 // by GitHub and shown here as placeholders).
 import { state, mediaUrl, siteUrl } from "../state.js";
-import { tget, ORIG, nachweisRows, allTables, tableNumber } from "../model.js";
+import { tget, ORIG, nachweisRows, allTables, tableNumber, hasPart } from "../model.js";
 import { makeCiter, TERMS, renderBibliography } from "../lib/cite.js";
 import { loadBib } from "../bibsource.js";
 import { bibOpts } from "../blocks.js";
@@ -62,13 +62,18 @@ export async function buildPage(lang) {
   // header + cover
   if (s.logo) parts.push(`<header class="sm-header"><a href="${esc(s.logoHref || "#")}"><img class="sm-logo" src="${await media(s.logo)}" alt="${esc(s.logoAlt || "")}"></a></header>`);
   const c = story.cover;
-  parts.push(`<section class="sm-cover">${c.image ? `<img class="sm-cover-img" src="${await media(c.image)}" alt="${esc(tget(c.alt, lang, orig))}">` : ""}
+  const P = (k) => hasPart(story, k);
+  const L = (de, fr, en) => (lang === "fr" ? fr : lang === "en" ? en : de);
+  if (P("cover")) parts.push(`<section class="sm-cover">${c.image ? `<img class="sm-cover-img" src="${await media(c.image)}" alt="${esc(tget(c.alt, lang, orig))}">` : ""}
     <div class="sm-cover-gradient"></div><div class="sm-cover-panel"><h1 class="sm-cover-title">${plain(c.title)}</h1>
     ${tget(c.subtitle, lang, orig) ? `<p class="sm-cover-summary">${plain(c.subtitle)}</p>` : ""}${c.byline ? `<p class="sm-cover-meta">${esc(c.byline)}</p>` : ""}</div>
     <a class="sm-cover-scroll" href="#sm-start" aria-label="Weiterlesen">&#8964;</a></section>`);
   const navLinks = story.chapters.map((ch) => `<li><a href="#${esc(ch.id)}" data-target="${esc(ch.id)}">${plain(ch.nav)}</a></li>`);
-  navLinks.push(`<li><a href="#quellen" data-target="quellen">${lang === "fr" ? "Sources" : lang === "en" ? "References" : "Quellen"}</a></li>`);
-  parts.push(`<nav class="sm-nav" id="sm-start" aria-label="Inhalt"><ul>${navLinks.join("")}</ul></nav>`);
+  const hasImgs = P("bildnachweise") && nachweisRows(story, lang).length, hasTabs = P("tabellennachweise") && allTables(story).length;
+  const endLabel = P("quellen") ? L("Quellen", "Sources", "References") : hasImgs ? L("Bildnachweise", "Crédits photographiques", "Image credits")
+    : hasTabs ? L("Tabellennachweise", "Sources des tableaux", "Table sources") : "";
+  if (endLabel) navLinks.push(`<li><a href="#quellen" data-target="quellen">${endLabel}</a></li>`);
+  if (navLinks.length) parts.push(`<nav class="sm-nav" id="sm-start" aria-label="Inhalt"><ul>${navLinks.join("")}</ul></nav>`);
 
   for (const ch of story.chapters) {
     const out = [`<div id="${esc(ch.id)}" class="section level2"><h2>${plain(ch.title)}</h2>`];
@@ -129,12 +134,17 @@ export async function buildPage(lang) {
   const refs = citer.references();
   const rows = nachweisRows(story, lang);
   const tables = allTables(story);
-  parts.push(`<div id="quellen" class="section level2"><h2>${lang === "fr" ? "Sources" : lang === "en" ? "References" : "Quellen"}</h2>
-    ${refs.map((r) => `<p id="ref-${esc(r.key)}" class="sm-ref" lang="${r.lang}">${r.html}</p>`).join("")}
-    <h3>${lang === "fr" ? "Crédits photographiques" : lang === "en" ? "Image credits" : "Bildnachweise"}</h3>
-    <table class="sm-credits"><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.credit)}</td></tr>`).join("")}</tbody></table>
-    ${tables.length ? `<h3>${lang === "fr" ? "Sources des tableaux" : lang === "en" ? "Table sources" : "Tabellennachweise"}</h3>
-    <table class="sm-credits"><tbody>${tables.map((t) => `<tr><td>${lang === "fr" ? "Tableau" : "Tabelle"} ${t.n}: ${esc(tget(t.item.title, lang, orig))}</td><td>${t.item.sources.length ? citer.sourceLine(t.item.sources, lang, lang === "fr" ? "Données : " : "Daten: ") : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+  // a removed part is left out; without Quellen the first credits heading moves up to h2
+  const hq = P("quellen") ? "h3" : "h2";
+  const showTables = P("tabellennachweise") && tables.length, showImgs = P("bildnachweise") && rows.length;
+  const hImgs = hq, hTabs = P("quellen") || showImgs ? "h3" : "h2";
+  if (P("quellen") || showImgs || showTables) parts.push(`<div id="quellen" class="section level2">
+    ${P("quellen") ? `<h2>${L("Quellen", "Sources", "References")}</h2>
+    ${refs.map((r) => `<p id="ref-${esc(r.key)}" class="sm-ref" lang="${r.lang}">${r.html}</p>`).join("")}` : ""}
+    ${showImgs ? `<${hImgs}>${L("Bildnachweise", "Crédits photographiques", "Image credits")}</${hImgs}>
+    <table class="sm-credits"><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.credit)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${showTables ? `<${hTabs}>${L("Tabellennachweise", "Sources des tableaux", "Table sources")}</${hTabs}>
+    <table class="sm-credits"><tbody>${tables.map((t) => `<tr><td>${lang === "fr" ? "Tableau" : "Tabelle"} ${t.n}: ${esc(tget(t.item.title, lang, orig))}</td><td>${t.item.sources.length ? citer.sourceLine(t.item.sources, lang, lang === "fr" ? "Données : " : "Daten: ") : ""}</td></tr>`).join("")}</tbody></table>` : ""}
   </div>`);
   if (tget(s.footer, lang, orig)) parts.push(`<footer class="sm-footer">${plain(s.footer)}</footer>`);
 

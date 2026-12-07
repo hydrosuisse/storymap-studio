@@ -66,6 +66,11 @@ Unsaved changes are also kept in the browser (local draft) and offered again the
   (Zotero «BibLaTeX» / Better BibLaTeX export, Citavi, JabRef) or the story's own `quellen.bib`.
   Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
   headings). Same APA 6 formatting as the reference list.
+- **Start and remove:** the left pane starts with «Leere Story» (nothing yet, with suggested blocks that can be
+  added with + or dismissed with ×) or «Storymap» (the template: cover, one chapter, Quellen and Nachweise).
+  Titelbild, Quellen, Bildnachweise and Tabellennachweise can be removed with × and brought back with «Wieder
+  hinzufügen» (`settings.parts` in story.json; the build leaves removed parts out). Header, footer and languages:
+  «Kopfzeile, Fusszeile, Sprachen» in the left pane.
 - **Literature search (block «Literatursuche»):** only a search field; entries appear while the reader types
   (from 2 characters). It searches `quellen.bib`, but only entries whose `note` (or `annote`/`annotation`) field
   contains the word `shared`, e.g. `note = {shared}`. The word is never printed in a reference.

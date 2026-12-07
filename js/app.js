@@ -51,7 +51,9 @@ function renderStart(err) {
         <h2>Ausprobieren</h2>
         <p>Die Demo enthält die Wasserkraft-Storymap. Änderungen bleiben nur in diesem Browser.</p>
         <button class="btn btn-block" id="demo">Demo öffnen</button>
-        <button class="btn btn-block" id="empty">Leere Story beginnen</button>
+        <p class="muted small" style="margin:14px 0 6px">Neu beginnen (nur in diesem Browser):</p>
+        <div class="start-two"><button class="btn btn-block" id="empty">Leere Story</button><button class="btn btn-block" id="tpl">Storymap</button></div>
+        <p class="f-help">«Leere Story»: ohne Inhalt, mit Vorschlägen für Bausteine. «Storymap»: die Vorlage mit Titelbild, Kapitel, Quellen und Nachweisen.</p>
         <label class="f" style="margin-top:18px">${t("uiLanguage")}
           <select id="ui-lang">${UI_LANGS.map(([v, l]) => `<option value="${v}" ${v === uiLang() ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div>
@@ -59,7 +61,8 @@ function renderStart(err) {
   </main>`;
   $("#ui-lang").addEventListener("change", (e) => { setUiLang(e.target.value); renderStart(); });
   $("#demo").addEventListener("click", async () => { await loadDemo(); afterOpen(); });
-  $("#empty").addEventListener("click", () => { newEmptyDemo(); afterOpen(); });
+  $("#empty").addEventListener("click", () => { newEmptyDemo("blank"); afterOpen(); });
+  $("#tpl").addEventListener("click", () => { newEmptyDemo("storymap"); afterOpen(); });
   $("#gh-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -74,10 +77,11 @@ function renderStart(err) {
       const r = await connectGitHub({ owner, repo, token, branch });
       if (r.empty) {
         const d = modal(`<h2>Noch keine Studio-Inhalte</h2><p>Im Repository gibt es noch keine Datei <code>content/story.json</code>.
-          Soll eine neue, leere Story angelegt werden? (Bestehende Dateien bleiben unverändert.)</p>
-          <div class="modal-actions"><button class="btn" value="no">Abbrechen</button><button class="btn btn-primary" value="yes">Neue Story anlegen</button></div>`);
+          Womit soll die neue Story beginnen? (Bestehende Dateien bleiben unverändert.)</p>
+          <p class="f-help">«Leere Story»: ohne Inhalt, mit Vorschlägen für Bausteine. «Storymap»: die Vorlage mit Titelbild, Kapitel, Quellen und Nachweisen.</p>
+          <div class="modal-actions"><button class="btn" value="no">Abbrechen</button><button class="btn" value="blank">Leere Story</button><button class="btn btn-primary" value="storymap">Storymap</button></div>`);
         d.querySelector(".modal-actions").addEventListener("click", (ev) => {
-          if (ev.target.value === "yes") { startNewStoryInRepo(); d.close(); afterOpen(); }
+          if (ev.target.value === "blank" || ev.target.value === "storymap") { startNewStoryInRepo(ev.target.value); d.close(); afterOpen(); }
           else if (ev.target.value) d.close();
         });
         return;

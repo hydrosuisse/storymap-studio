@@ -1,7 +1,7 @@
 // nachweise.js — image/video and table credits: suggestions from the blocks, editable
 import { state, emit, markDirty, mediaUrl } from "../state.js";
 import { tget, tset, ORIG, nachweisRows, allTables } from "../model.js";
-import { refreshCitations, statusChip } from "./common.js";
+import { refreshCitations, statusChip, partBanner } from "./common.js";
 import { esc, icon, ask } from "../lib/util.js";
 
 export function renderNachweise(root) {
@@ -77,6 +77,7 @@ export function renderNachweise(root) {
     if (t.id === "reset-all") ask("Alle hier geänderten Nachweise auf die Vorschläge aus den Bausteinen zurücksetzen?", { ok: "Zurücksetzen" })
       .then((y) => { if (y) { story.nachweise.overrides = {}; markDirty(); renderNachweise(root); } });
   };
+  partBanner(root, ["bildnachweise", "tabellennachweise"]);
 }
 
 function goto(id) {

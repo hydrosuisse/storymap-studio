@@ -2,7 +2,7 @@
 import { state, setBib, emit } from "../state.js";
 import { ORIG, citedKeys } from "../model.js";
 import { entryLang, TERMS, parseBib } from "../lib/cite.js";
-import { refreshCitations } from "./common.js";
+import { refreshCitations, partBanner } from "./common.js";
 import { esc, icon, fileToText, modal, toast, tell } from "../lib/util.js";
 
 let show = "cited", q = "", previewLang = null;
@@ -104,6 +104,7 @@ export function renderQuellen(root) {
   qi.addEventListener("input", () => { q = qi.value; const pos = qi.selectionStart; renderQuellen(root); const n = root.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
   root.querySelector("#add").onclick = () => addEntry(root);
   root.querySelector("#edit").onclick = () => editBib(root);
+  partBanner(root, ["quellen"]);
 }
 
 function row(k, c, cited, count) {

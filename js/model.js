@@ -103,7 +103,7 @@ export function findBlock(story, id) {
 // images (block images, slide images, cover) in reading order, for Bildnachweise
 export function allImages(story) {
   const out = [];
-  if (story.cover && story.cover.image) out.push({ id: "cover", kind: "cover", item: story.cover, where: "Titelbild" });
+  if (story.cover && story.cover.image && hasPart(story, "cover")) out.push({ id: "cover", kind: "cover", item: story.cover, where: "Titelbild" });
   for (const { ch, b } of allBlocks(story)) {
     if (b.type === "image") out.push({ id: b.id, kind: "image", item: b, where: tget(ch.nav, ORIG(story), true) });
     if (b.type === "video") out.push({ id: b.id, kind: "video", item: b, where: tget(ch.nav, ORIG(story), true) });
@@ -178,7 +178,7 @@ export function translatables(story) {
   const orig = ORIG(story);
   const add = (obj, label, kind = "text", origLang = orig, ref = null) => { if (obj && typeof obj === "object") out.push({ obj, label, kind, origLang, ref }); };
   const c = story.cover;
-  add(c.title, "Titelbild · Titel"); add(c.subtitle, "Titelbild · Untertitel"); add(c.alt, "Titelbild · Alt-Text"); add(c.creditLabel, "Titelbild · Bildnachweis");
+  if (hasPart(story, "cover")) add(c.title, "Titelbild · Titel"); if (hasPart(story, "cover")) { add(c.subtitle, "Titelbild · Untertitel"); add(c.alt, "Titelbild · Alt-Text"); add(c.creditLabel, "Titelbild · Bildnachweis"); }
   for (const ch of story.chapters) {
     const where = tget(ch.nav, orig, true);
     add(ch.nav, `Kapitel «${where}» · Navigation`, "text", orig, { ch: ch.id });
@@ -267,7 +267,12 @@ export function checks(story, citer, langs) {
     if (!tget(e.item.alt, (e.slide && e.slide.origLang) || orig, true)) out.push({ level: "warn", view: "write", ref: e.block ? e.block.id : e.id, text: `Bild ohne Alt-Text (${e.where})` });
     if (e.kind !== "video" && !e.item.src) out.push({ level: "error", view: "write", ref: e.block ? e.block.id : e.id, text: `Bild ohne Datei (${e.where})` });
   }
-  const rows = nachweisRows(story, orig).filter((r) => r.status === "missing");
+  if (!story.chapters.length && !hasPart(story, "cover")) out.push({ level: "error", view: "write", text: "Die Story ist noch leer" });
+  const rows = hasPart(story, "bildnachweise") ? nachweisRows(story, orig).filter((r) => r.status === "missing") : [];
+  if (!hasPart(story, "bildnachweise") && allImages(story).length)
+    out.push({ level: "warn", view: "write", text: "Die Story enthält Bilder, aber keine Bildnachweise (unter «Kapitel» wieder hinzufügen)" });
+  if (!hasPart(story, "quellen") && citedKeys(story).length)
+    out.push({ level: "warn", view: "write", text: "Im Text wird zitiert, aber die Story hat kein Quellenverzeichnis (unter «Kapitel» wieder hinzufügen)" });
   if (rows.length) out.push({ level: "warn", view: "nachweise", text: `${rows.length} Bildnachweis(e) unvollständig` });
   if (citer) {
     for (const k of citedKeys(story)) {
@@ -287,16 +292,61 @@ export function checks(story, citer, langs) {
   return out;
 }
 
-export function emptyStory() {
+// ------------------------------------------------------------ parts of a story
+// Titelbild, Quellen, Bildnachweise and Tabellennachweise can be removed and added
+// again (settings.parts); a story without the setting has all of them.
+export const PARTS = [
+  ["cover", "Titelbild"], ["quellen", "Quellen"], ["bildnachweise", "Bildnachweise"], ["tabellennachweise", "Tabellennachweise"],
+];
+export const PART_LABEL = Object.fromEntries(PARTS);
+export const hasPart = (story, k) => !(story.settings.parts && story.settings.parts[k] === false);
+export function setPart(story, k, on) {
+  story.settings.parts = { ...(story.settings.parts || {}), [k]: !!on };
+}
+
+// suggestions shown in an empty story (settings.suggestions): parts, a chapter or blocks
+export const SUGGEST = {
+  cover: { label: "Titelbild", icon: "image", part: true },
+  chapter: { label: "Kapitel", icon: "list" },
+  abstract: { label: "Zusammenfassung", icon: "text", block: true },
+  text: { label: "Text", icon: "text", block: true },
+  image: { label: "Bild", icon: "image", block: true },
+  map: { label: "Karte", icon: "map", block: true },
+  tour: { label: "Tour (3D)", icon: "tour", block: true },
+  chart: { label: "Live-Grafik", icon: "chart", block: true },
+  table: { label: "Tabelle", icon: "table", block: true },
+  bibsearch: { label: "Literatursuche", icon: "search", block: true },
+  quellen: { label: "Quellen", icon: "book", part: true },
+  bildnachweise: { label: "Bildnachweise", icon: "image", part: true },
+  tabellennachweise: { label: "Tabellennachweise", icon: "table", part: true },
+};
+const BLANK_SUGGEST = ["cover", "chapter", "abstract", "image", "map", "tour", "chart", "quellen", "bildnachweise", "tabellennachweise"];
+
+const baseSettings = () => ({
+  languages: [{ code: "de", path: "de", label: "Deutsch" }, { code: "fr", path: "fr", label: "Français" }],
+  originalLanguage: "de", rootRedirect: "browser", domain: "", basePath: "", decimalCommaFr: true,
+  logo: "", logoAlt: "", logoHref: "", footer: { de: "" },
+});
+
+// «Storymap»: the template as it is (cover, one chapter, Quellen and Nachweise)
+export function templateStory() {
   return {
     version: 1,
-    settings: {
-      languages: [{ code: "de", path: "de", label: "Deutsch" }, { code: "fr", path: "fr", label: "Français" }],
-      originalLanguage: "de", rootRedirect: "browser", domain: "", basePath: "", decimalCommaFr: true,
-      logo: "", logoAlt: "", logoHref: "", footer: { de: "" },
-    },
-    cover: { title: { de: "Titel der Story" }, subtitle: { de: "" }, byline: "", image: "", alt: { de: "" }, credit: { author: "", year: "" }, creditLabel: { de: "Titelbild" } },
+    settings: { ...baseSettings(), start: "storymap" },
+    cover: { title: { de: "Titel der Story" }, subtitle: { de: "Untertitel" }, byline: "", image: "", alt: { de: "" }, credit: { author: "", year: "" }, creditLabel: { de: "Titelbild" } },
     chapters: [{ id: "einleitung", nav: { de: "Einleitung" }, title: { de: "Einleitung" }, blocks: [newBlock("text")] }],
     nachweise: { overrides: {} },
   };
 }
+// «Leere Story»: nothing yet, only suggestions to add (or dismiss)
+export function blankStory() {
+  return {
+    version: 1,
+    settings: { ...baseSettings(), start: "blank", suggestions: BLANK_SUGGEST.slice(),
+      parts: { cover: false, quellen: false, bildnachweise: false, tabellennachweise: false } },
+    cover: { title: { de: "" }, subtitle: { de: "" }, byline: "", image: "", alt: { de: "" }, credit: { author: "", year: "" }, creditLabel: { de: "Titelbild" } },
+    chapters: [],
+    nachweise: { overrides: {} },
+  };
+}
+export const emptyStory = templateStory;
