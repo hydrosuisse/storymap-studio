@@ -4,6 +4,8 @@ import { tget, tset, ORIG, tableNumber, newLayer, BLOCK_LABEL } from "./model.js
 import { h, renderForm } from "./forms.js";
 import { richText } from "./richtext.js";
 import { esc, icon, stripTags } from "./lib/util.js";
+import { bibEntries, matchQuery, parseBib } from "./lib/cite.js";
+import { loadBib, cachedBib, sessionKeys } from "./bibsource.js";
 
 export const MENU = [
   { type: "text", icon: "text", label: "Text", desc: "Absätze, Listen, Zitate" },
@@ -18,6 +20,8 @@ export const MENU = [
   { type: "tour", icon: "tour", label: "Tour (3D)", desc: "Folien mit Text neben der Karte" },
   { type: "map", preset: "geojson", icon: "qgis", label: "Ebene aus QGIS", desc: "GeoJSON + QML-Stil, LV95 wird umgerechnet" },
   { type: "map", preset: "mapgl", icon: "layers", label: "mapgl-Ebene", desc: "Beliebiger mapgl-Ebenentyp" },
+  { type: "bibliography", icon: "book", label: "Bibliografie", desc: "Durchsuchbare Liste aus Zotero oder einer .bib-Datei" },
+  { type: "bibsearch", icon: "search", label: "Literatursuche", desc: "Nur ein Suchfeld: zeigt «shared»-Einträge aus quellen.bib beim Tippen" },
 ];
 
 export const CHART_TEMPLATES = [
@@ -115,6 +119,47 @@ export function schema(b) {
       { key: "scrollZoom", label: "Zoomen mit Mausrad", type: "toggle" },
       { key: "caption", label: "Bildunterschrift", type: "i18nArea", rows: 2 },
       { key: "sources", label: "Quellen", type: "sources" }];
+    case "bibliography": {
+      const z = (o) => o.source === "zotero", fl = (o) => o.source === "file";
+      return [
+        { key: "title", label: "Titel (leer = ohne Titel)", type: "i18n" },
+        { key: "intro", label: "Einleitung (optional)", type: "i18nArea", rows: 2 },
+        { key: "source", label: "Woher kommen die Einträge?", type: "seg",
+          options: [["zotero", "Zotero online"], ["file", ".bib-Datei"], ["library", "Bibliothek der Story"]] },
+        { key: "url", label: "Adresse der Zotero-Bibliothek oder -Sammlung", type: "url", show: z, required: true,
+          placeholder: "https://www.zotero.org/groups/12345/name/collections/ABCD1234",
+          help: "Gruppenbibliothek oder Sammlung: Adresse aus dem Browser kopieren. Persönliche Bibliothek: https://api.zotero.org/users/<Benutzer-ID>/items/top. Der Build holt die Einträge jeden Tag neu (BibLaTeX-Export von Zotero) und behält die letzte Fassung als Reserve." },
+        { key: "secret", label: "Nur bei privaten Bibliotheken: Name des GitHub-Secrets mit dem Zotero-API-Schlüssel", type: "text", show: z, placeholder: "ZOTERO_API_KEY",
+          help: "Den Schlüssel selbst nie hier eintragen. Auf zotero.org/settings/keys einen Schlüssel mit Lesezugriff erstellen, im Story-Repository unter Settings → Secrets → Actions als ZOTERO_API_KEY speichern." },
+        { type: "custom", render: bibProbe, show: (o) => o.source !== "library" },
+        { key: "file", label: ".bib-Datei", type: "media", accept: ".bib,.bibtex,text/x-bibtex,text/plain", dir: "content/bib", show: fl, required: true,
+          help: "Export aus Zotero (Format «BibLaTeX» oder «Better BibLaTeX»), Citavi, JabRef … Eine neue Fassung einfach wieder hochladen." },
+        { type: "note", show: (o) => o.source === "library", label: "Zeigt alle Einträge von content/quellen.bib – auch die nicht zitierten. Verwalten unter «Quellen»." },
+        { type: "heading", label: "Auswahl" },
+        { key: "filter.keywords", label: "Nur Einträge mit diesen Schlagwörtern (Zotero-Tags)", type: "text", placeholder: "z. B. Wasserkraft, Speicher – leer = alle",
+          help: "Mehrere mit Komma trennen: ein Treffer genügt." },
+        { key: "filter.excludeKeywords", label: "Einträge mit diesen Schlagwörtern weglassen", type: "text", placeholder: "z. B. intern" },
+        { key: "filter.types", label: "Nur diese Eintragstypen", type: "text", placeholder: "z. B. article, report, book – leer = alle" },
+        { type: "custom", render: yearRange },
+        { type: "heading", label: "Darstellung" },
+        { key: "sort", label: "Sortierung", type: "seg", options: [["author", "Autor/in (APA)"], ["year", "Neueste zuerst"]] },
+        { key: "groupByYear", label: "Jahre als Zwischentitel", type: "toggle", show: (o) => o.sort === "year" },
+        { key: "showAbstract", label: "Abstract zum Aufklappen", type: "toggle" },
+        { key: "showKeywords", label: "Schlagwörter anzeigen (anklickbar)", type: "toggle" },
+        { key: "searchAbstract", label: "Suche auch im Abstract", type: "toggle" },
+        { key: "pageSize", label: "Einträge pro Seite («Weitere anzeigen»)", type: "number", placeholder: "25" },
+        { type: "note", html: "Die Leserinnen und Leser suchen <b>während des Tippens</b> in Autor/in, Titel, Jahr, Zeitschrift, Schlagwörtern und Abstract. Mehrere Wörter: alle müssen vorkommen; Akzente und Gross/Klein spielen keine Rolle. Zitierstil APA 6 – wie das Quellenverzeichnis." }];
+    }
+    case "bibsearch": return [
+      { type: "note", html: "Ein Suchfeld ohne Liste: Treffer erscheinen erst, wenn die Leserin oder der Leser tippt. Durchsucht werden nur Einträge aus <b>quellen.bib</b>, die im Feld <code>note</code> (oder <code>annote</code>/<code>annotation</code>) das Wort <b>shared</b> enthalten – in Zotero z. B. im Feld «Extra» bzw. in der Notiz, je nach Export. Das Wort selbst erscheint nie im Literaturverzeichnis." },
+      { key: "title", label: "Titel (leer = ohne Titel)", type: "i18n" },
+      { key: "intro", label: "Einleitung (optional)", type: "i18nArea", rows: 2 },
+      { key: "minChars", label: "Treffer ab wie vielen Zeichen", type: "number", placeholder: "2" },
+      { key: "pageSize", label: "Höchstens so viele Treffer, dann «Weitere anzeigen»", type: "number", placeholder: "10" },
+      { key: "sort", label: "Reihenfolge der Treffer", type: "seg", options: [["author", "Autor/in (APA)"], ["year", "Neueste zuerst"]] },
+      { key: "showAbstract", label: "Abstract zum Aufklappen", type: "toggle" },
+      { key: "showKeywords", label: "Schlagwörter anzeigen (anklickbar)", type: "toggle" },
+      { key: "searchAbstract", label: "Suche auch im Abstract", type: "toggle" }];
     case "tour": return [
       { type: "custom", render: (o) => h("button", { type: "button", class: "btn btn-primary btn-block", onclick: () => openMapEditor(o.id) }, "Tour-Editor öffnen") },
       { type: "custom", render: (o) => h("p", { class: "f-help" }, `${o.slides.length} Folie(n) · ${o.layers.length} Ebene(n) · ${o.terrain ? "3D-Gelände" : "flach"}`) }];
@@ -225,6 +270,74 @@ function subtitlesEditor(b, changed) {
   return box;
 }
 
+// ------------------------------------------------------------ bibliography: probe, years
+function bibProbe(b, changed) {
+  const out = h("div", { class: "probe" });
+  const show = (r) => {
+    if (r.error) { out.innerHTML = `<span class="warn">${esc(r.error)}</span>`; return; }
+    const n = parseBib(r.bib).size;
+    out.innerHTML = `<span class="ok">✓ ${n} Einträge geladen</span> <span class="muted small">(${r.at ? r.at.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : ""})</span>`;
+  };
+  const go = h("button", { type: "button", class: "btn btn-small" }, b.source === "zotero" ? "Jetzt laden" : "Datei prüfen");
+  go.addEventListener("click", async () => {
+    out.textContent = "Lade Einträge …";
+    show(await loadBib(b, { refresh: true }));
+    const old = document.querySelector(`[data-id="${b.id}"] .bib-card`);
+    if (old) old.replaceWith(bibCard(b, state.lang, b.origLang || ORIG(state.story)));
+  });
+  const box = h("div", { class: "f" }, go, out);
+  if (b.source === "zotero") {
+    const key = h("input", { type: "password", value: sessionKeys.get(b.url) || "", placeholder: "API-Schlüssel nur für die Vorschau (optional)", autocomplete: "off",
+      "aria-label": "Zotero-API-Schlüssel für diese Sitzung" });
+    key.addEventListener("change", () => { if (key.value) sessionKeys.set(b.url, key.value.trim()); else sessionKeys.delete(b.url); });
+    box.appendChild(key);
+    box.appendChild(h("p", { class: "f-help" }, "Private Bibliothek: Schlüssel hier eingeben, damit das Studio die Einträge anzeigen kann. Er bleibt nur in diesem Browserfenster und wird nicht gespeichert."));
+  }
+  const c = cachedBib(b); if (c) show(c);
+  return box;
+}
+function yearRange(b, changed) {
+  const inp = (k, ph) => {
+    const i = h("input", { type: "number", value: b.filter[k] ?? "", placeholder: ph, "aria-label": ph, class: "f-s" });
+    i.addEventListener("input", () => { b.filter[k] = i.value === "" ? null : +i.value; changed("filter"); });
+    return i;
+  };
+  return h("div", { class: "f" }, h("span", { class: "f-label" }, "Erscheinungsjahr"),
+    h("div", { class: "f-row" }, inp("yearFrom", "von"), h("span", {}, "bis"), inp("yearTo", "bis")));
+}
+export const bibOpts = (b, orig) => b.type === "bibsearch"
+  ? { ...b, source: "library", mode: "search", filter: { sharedOnly: true }, defaultLang: orig }
+  : { ...b, defaultLang: orig };
+function bibCard(b, lang, orig) {
+  const head = h("div", { class: "bib-card-h" },
+    h("span", { class: "sum-icon", html: icon("book", 20) }),
+    h("div", { class: "sum-body" },
+      h("div", { class: "sum-title" }, tget(b.title, lang, orig) || (b.type === "bibsearch" ? "Literatursuche" : "Bibliografie")),
+      h("div", { class: "muted small bib-card-meta" }, "Lade Einträge …")));
+  const q = h("input", { type: "search", class: "bib-card-q", placeholder: "Probesuche: Autor/in, Titel, Jahr, Schlagwort …", "aria-label": "Probesuche in der Bibliografie" });
+  const list = h("ol", { class: "bib-card-list" });
+  const meta = head.querySelector(".bib-card-meta");
+  let items = [], total = 0;
+  const draw = () => {
+    const hits = q.value ? items.filter((it) => matchQuery(it.s, q.value)) : items;
+    list.innerHTML = hits.slice(0, 5).map((it) => `<li lang="${it.lang}">${it.html}</li>`).join("") ||
+      `<li class="muted">${items.length ? "Keine Treffer." : "Keine Einträge."}</li>`;
+    const src = b.source === "zotero" ? "Zotero" : b.source === "file" ? (b.file || "").split("/").pop() || ".bib-Datei" : "quellen.bib";
+    meta.textContent = b.type === "bibsearch"
+      ? `${q.value ? hits.length + " Treffer · " : ""}${items.length} von ${total} Einträgen als «shared» markiert · quellen.bib · Leser sehen nur das Suchfeld`
+      : `${q.value ? hits.length + " Treffer · " : ""}${items.length} Einträge angezeigt` + (total !== items.length ? ` (von ${total} in der Bibliothek)` : "") + ` · ${src}`;
+  };
+  q.addEventListener("input", draw);
+  q.addEventListener("click", (e) => e.stopPropagation());
+  q.addEventListener("keydown", (e) => e.stopPropagation());
+  loadBib(b).then((r) => {
+    if (r.error) { meta.textContent = r.error; list.innerHTML = ""; return; }
+    const res = bibEntries(r.bib, bibOpts(b, orig));
+    items = res.items; total = res.total; draw();
+  });
+  return h("div", { class: "bib-card" }, head, q, list);
+}
+
 // ------------------------------------------------------------ editor cards (center column)
 export function card(b, { lang, onChange }) {
   const orig = b.origLang || ORIG(state.story);
@@ -269,6 +382,8 @@ export function card(b, { lang, onChange }) {
           h("tbody", {}, ...b.rows.map((r) => h("tr", {}, ...r.map((c, i) => cell(c, "td", i)))))),
         b.sources.length ? h("div", { class: "muted small" }, "Daten: " + b.sources.map((k) => state.citer ? state.citer.label(k, "t") : k).join("; ")) : null);
     }
+    case "bibsearch":
+    case "bibliography": return bibCard(b, lang, orig);
     default: return summaryCard(b, lang, orig);
   }
 }

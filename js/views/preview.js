@@ -3,7 +3,9 @@
 // by GitHub and shown here as placeholders).
 import { state, mediaUrl, siteUrl } from "../state.js";
 import { tget, ORIG, nachweisRows, allTables, tableNumber } from "../model.js";
-import { makeCiter, TERMS } from "../lib/cite.js";
+import { makeCiter, TERMS, renderBibliography } from "../lib/cite.js";
+import { loadBib } from "../bibsource.js";
+import { bibOpts } from "../blocks.js";
 import { esc, modal } from "../lib/util.js";
 
 export async function openPreview(lang = state.lang) {
@@ -100,6 +102,16 @@ export async function buildPage(lang) {
         case "embed": out.push(b.url ? frame(b.url, plain(b.title, o), b.heightDesktop, b.heightMobile, false, b.load, plain(b.caption, o),
             srcLine(b.sources, b.sourcePrefix === "data" ? (lang === "fr" ? "Données : " : "Daten: ") : null), tget(b.loadingText, lang, o)) : placeholder("Einbettung", "noch keine Adresse", "")); break;
         case "video": out.push(await video(b, lang, o, plain, figcap, media)); break;
+        case "bibsearch":
+        case "bibliography": {
+          const r = await loadBib(b);
+          const title = tget(b.title, lang, o) ? `<h3>${plain(b.title, o)}</h3>` : "";
+          const intro = tget(b.intro, lang, o) ? `<p class="sm-bib-intro">${plain(b.intro, o)}</p>` : "";
+          out.push(`<section class="sm-block sm-standard sm-bib-block">${title}${intro}${r.error
+            ? `<p class="prev-ph-box"><b>Bibliografie</b><span>${esc(r.error)}</span></p>`
+            : renderBibliography(r.bib, { ...bibOpts(b, orig), id: "bib-" + b.id, lang })}</section>`);
+          break;
+        }
         case "map": out.push(placeholder("Karte", `${b.layers.length} Ebene(n)`, figcap(plain(b.caption, o), b.sources))); break;
         case "tour":
           out.push(`<section class="sm-block sm-wide prev-tour"><div class="prev-ph-label">Tour (3D) – Karte wird beim Build erzeugt</div>

@@ -59,6 +59,12 @@ export function newBlock(type, lang = "de") {
       view: { center: [8.23, 46.8], zoom: 7, pitch: 0, bearing: 0 }, layers: [], caption: t(), sources: [] };
     case "tour": return { id, type, basemap: "color", terrain: true, exaggeration: 1.3, narrativeWidth: 36, panel: "left", legend: true, layers: [],
       slides: [newSlide(lang)] };
+    case "bibliography": return { id, type, title: t(lang === "fr" ? "Bibliographie" : "Bibliografie"), intro: t(""),
+      source: "zotero", file: "", url: "", secret: "",
+      filter: { keywords: "", excludeKeywords: "", types: "", yearFrom: null, yearTo: null },
+      sort: "author", groupByYear: true, showAbstract: true, showKeywords: true, searchAbstract: true, pageSize: 25 };
+    case "bibsearch": return { id, type, title: t(""), intro: t(""), source: "library",
+      minChars: 2, pageSize: 10, sort: "author", showAbstract: true, showKeywords: true, searchAbstract: true };
     default: throw new Error("unknown block " + type);
   }
 }
@@ -194,6 +200,8 @@ export function translatables(story) {
         case "chart": add(b.title, lbl("Titel"), "text", o, ref); add(b.caption, lbl("Bildunterschrift"), "text", o, ref);
           for (const s of (b.custom && b.custom.series) || []) add(s.label, lbl("Reihe"), "text", o, ref); break;
         case "embed": add(b.title, lbl("Titel"), "text", o, ref); add(b.caption, lbl("Bildunterschrift"), "text", o, ref); add(b.loadingText, lbl("Ladehinweis"), "text", o, ref); break;
+        case "bibsearch":
+        case "bibliography": add(b.title, lbl("Titel"), "text", o, ref); add(b.intro, lbl("Einleitung"), "text", o, ref); break;
         case "map": add(b.caption, lbl("Bildunterschrift"), "text", o, ref); layerTr(b.layers, lbl, o, ref, add); break;
         case "tour":
           layerTr(b.layers, lbl, o, ref, add);
@@ -226,6 +234,7 @@ function layerTr(layers, lbl, o, ref, add) {
 export const BLOCK_LABEL = {
   text: "Text", subheading: "Zwischentitel", abstract: "Zusammenfassung", image: "Bild", table: "Tabelle",
   chart: "Live-Grafik", embed: "Einbettung", video: "Video", map: "Karte", tour: "Tour (3D)",
+  bibliography: "Bibliografie", bibsearch: "Literatursuche",
 };
 
 // ------------------------------------------------------------ citations used
@@ -271,6 +280,8 @@ export function checks(story, citer, langs) {
   for (const { b, ch } of allBlocks(story)) {
     if (b.type === "embed" && !b.url) out.push({ level: "error", view: "write", ref: b.id, text: `Einbettung ohne Adresse (Kapitel «${tget(ch.nav, orig, true)}»)` });
     if (b.type === "video" && !(b.url || b.file)) out.push({ level: "error", view: "write", ref: b.id, text: `Video ohne Link oder Datei (Kapitel «${tget(ch.nav, orig, true)}»)` });
+    if (b.type === "bibliography" && ((b.source === "zotero" && !b.url) || (b.source === "file" && !b.file)))
+      out.push({ level: "error", view: "write", ref: b.id, text: `Bibliografie ohne ${b.source === "zotero" ? "Zotero-Adresse" : ".bib-Datei"} (Kapitel «${tget(ch.nav, orig, true)}»)` });
     if (b.type === "chart" && !b.template && !(b.custom && b.custom.url)) out.push({ level: "error", view: "write", ref: b.id, text: `Live-Grafik ohne Datenquelle (Kapitel «${tget(ch.nav, orig, true)}»)` });
   }
   return out;

@@ -393,3 +393,13 @@ pre.code, textarea.code { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospac
 @media (max-width: 1600px) { .crumb { display: none; } }
 @media (max-width: 1300px) { .save-state { display: none; } }
 .ask-msg { font-size: 15px; margin: 0 0 12px; } .ask-input { margin-bottom: 4px; }
+
+/* bibliography block card */
+.bib-card { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 6px 0; background: #FAFBFC; }
+.bib-card-h { font-family: var(--sans); }
+.bib-card-h { display: flex; gap: 12px; align-items: center; }
+.bib-card-q { width: 100%; padding: 8px 10px; border: 1px solid var(--line, #c9d1da); border-radius: 6px; font: 14px var(--sans); background: #fff; }
+.bib-card-list { margin: 0; padding-left: 0; list-style: none; font-family: "Noto Serif", Georgia, serif; font-size: 14px; line-height: 1.5; }
+.bib-card-list li { padding: 6px 0 6px 2em; text-indent: -2em; border-bottom: 1px solid var(--line, #e3e7ec); }
+.bib-card-list li:last-child { border-bottom: 0; }
+.bib-card-list a { word-break: break-all; }

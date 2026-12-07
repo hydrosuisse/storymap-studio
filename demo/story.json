@@ -800,6 +800,51 @@
           ],
           "sourcePrefix": "data",
           "openLink": true
+        },
+        {
+          "id": "bibsearch_demo",
+          "type": "bibsearch",
+          "title": {
+            "de": "Literatur suchen",
+            "fr": "Rechercher dans la littérature"
+          },
+          "intro": {},
+          "source": "library",
+          "minChars": 2,
+          "pageSize": 10,
+          "sort": "author",
+          "showAbstract": true,
+          "showKeywords": true,
+          "searchAbstract": true
+        },
+        {
+          "id": "bib_demo",
+          "type": "bibliography",
+          "title": {
+            "de": "Weiterführende Literatur",
+            "fr": "Pour aller plus loin"
+          },
+          "intro": {
+            "de": "Alle Einträge der Bibliothek dieser Story – auch die nicht zitierten. Suchen Sie nach Autor/in, Titel, Jahr oder Schlagwort.",
+            "fr": "Toutes les références de la bibliothèque de cette story, y compris celles qui ne sont pas citées. Recherchez par auteur·e, titre, année ou mot-clé."
+          },
+          "source": "library",
+          "file": "",
+          "url": "",
+          "secret": "",
+          "filter": {
+            "keywords": "",
+            "excludeKeywords": "",
+            "types": "",
+            "yearFrom": null,
+            "yearTo": null
+          },
+          "sort": "author",
+          "groupByYear": true,
+          "showAbstract": true,
+          "showKeywords": true,
+          "searchAbstract": true,
+          "pageSize": 10
         }
       ]
     }

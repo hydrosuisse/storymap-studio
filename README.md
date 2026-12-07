@@ -58,6 +58,17 @@ Unsaved changes are also kept in the browser (local draft) and offered again the
   Only cited entries go into the reference list (APA 6, sorted automatically, a/b suffixes). The APA words
   («und», «Hrsg.», «o. J.», «Abgerufen am») follow the language of each entry (`langid`); nothing is translated in
   translated versions. `urldate = {heute}` sets the build date as the retrieval date.
+- **Searchable bibliography (block «Bibliografie»):** lists a whole library – not just the cited entries – with a
+  search field that filters while the reader types (author, title, year, journal, keywords, abstract; every word
+  must match, accents and case ignored, hits highlighted, «show more» for long lists, keywords clickable).
+  Source: a **Zotero** group library or collection online (fetched again with every daily build via the Zotero
+  web API in BibLaTeX format, last copy kept in `data/snapshot/bib-<id>.bib`), a **.bib file** in the repository
+  (Zotero «BibLaTeX» / Better BibLaTeX export, Citavi, JabRef) or the story's own `quellen.bib`.
+  Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
+  headings). Same APA 6 formatting as the reference list.
+- **Literature search (block «Literatursuche»):** only a search field; entries appear while the reader types
+  (from 2 characters). It searches `quellen.bib`, but only entries whose `note` (or `annote`/`annotation`) field
+  contains the word `shared`, e.g. `note = {shared}`. The word is never printed in a reference.
 - **Credits:** image, video and table credits are suggested from the blocks (caption, author, year, data source)
   and can be edited in «Nachweise»
 - **Translation:** original and translation side by side, status per passage (missing, outdated, translated).
@@ -95,6 +106,7 @@ js/github.js            GitHub API (commit, merge, history)
 js/model.js             data model, translation status, credits, checks
 js/richtext.js          text editor with citation suggestions
 js/blocks.js            blocks: menu, settings, cards
+js/bibsource.js         where a «Bibliografie» block gets its entries (Zotero, .bib file, quellen.bib)
 js/forms.js             settings panels
 js/maplayers.js         map layers (preview + mapgl code)
 js/views/*.js           Schreiben, Bausteine, Tour, Quellen, Nachweise, Übersetzung, Veröffentlichen, Vorschau
