@@ -5,7 +5,7 @@ import { h, renderForm } from "./forms.js";
 import { richText } from "./richtext.js";
 import { esc, icon, stripTags } from "./lib/util.js";
 import { bibEntries, matchQuery, parseBib } from "./lib/cite.js";
-import { loadBib, cachedBib, sessionKeys } from "./bibsource.js";
+import { loadBib, cachedBib, sessionKeys, requestViaGitHub } from "./bibsource.js";
 
 export const MENU = [
   { type: "text", icon: "text", label: "Text", desc: "Absätze, Listen, Zitate" },
@@ -276,20 +276,35 @@ function subtitlesEditor(b, changed) {
 // ------------------------------------------------------------ bibliography: probe, years
 function bibProbe(b, changed) {
   const out = h("div", { class: "probe" });
+  const redraw = () => {
+    const old = document.querySelector(`[data-id="${b.id}"] .bib-card`);
+    if (old) old.replaceWith(bibCard(b, state.lang, b.origLang || ORIG(state.story)));
+  };
+  const viaGh = h("button", { type: "button", class: "btn btn-small", hidden: true }, "Über GitHub laden");
   const show = (r) => {
-    if (r.error) { out.innerHTML = `<span class="warn">${esc(r.error)}</span>`; return; }
+    viaGh.hidden = !(r.blocked && b.source !== "file");
+    if (r.error) { out.innerHTML = `<span class="warn">${esc(r.error)}</span>` +
+      (r.blocked && state.mode !== "github" ? `<p class="f-help">In der Demo nicht möglich – im verbundenen Repository funktioniert «Über GitHub laden».</p>` : ""); return; }
     const n = parseBib(r.bib).size;
-    out.innerHTML = `<span class="${r.note ? "warn" : "ok"}">${r.note ? "" : "✓ "}${n} Einträge geladen</span> <span class="muted small">(${r.at ? r.at.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : ""})</span>` +
+    out.innerHTML = `<span class="${r.note ? "warn" : "ok"}">${r.note ? "" : "✓ "}${n} Einträge geladen${r.viaGitHub ? " (über GitHub)" : ""}</span> <span class="muted small">(${r.at ? r.at.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : ""})</span>` +
       (r.note ? `<p class="f-help">${esc(r.note)}</p>` : "");
   };
   const go = h("button", { type: "button", class: "btn btn-small" }, b.source === "file" ? "Datei prüfen" : "Jetzt laden");
   go.addEventListener("click", async () => {
     out.textContent = "Lade Einträge …";
     show(await loadBib(b, { refresh: true }));
-    const old = document.querySelector(`[data-id="${b.id}"] .bib-card`);
-    if (old) old.replaceWith(bibCard(b, state.lang, b.origLang || ORIG(state.story)));
+    redraw();
   });
-  const box = h("div", { class: "f" }, go, out);
+  viaGh.addEventListener("click", async () => {
+    if (state.mode !== "github") { out.innerHTML = `<span class="warn">In der Demo nicht möglich – bitte im verbundenen Repository verwenden.</span>`; return; }
+    go.disabled = viaGh.disabled = true;
+    try {
+      show(await requestViaGitHub(b, (msg) => { out.textContent = msg; }));
+      redraw();
+    } catch (e) { out.innerHTML = `<span class="warn">${esc(e.message || String(e))}</span>`; }
+    finally { go.disabled = viaGh.disabled = false; }
+  });
+  const box = h("div", { class: "f" }, h("div", { class: "f-row" }, go, viaGh), out);
   if (b.source === "zotero") {
     const key = h("input", { type: "password", value: sessionKeys.get(b.url) || "", placeholder: "API-Schlüssel nur für die Vorschau (optional)", autocomplete: "off",
       "aria-label": "Zotero-API-Schlüssel für diese Sitzung" });

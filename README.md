@@ -67,7 +67,9 @@ Unsaved changes are also kept in the browser (local draft) and offered again the
   a **.bib file** in the repository
   (Zotero «BibLaTeX» / Better BibLaTeX export, Citavi, JabRef) or the story's own `quellen.bib`.
   Zotero and link sources are checked every hour by the story repo (`bib-check.yml`); when the file changed, the
-  site is rebuilt. Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
+  site is rebuilt. Some servers (OneDrive/SharePoint …) do not let the browser load a file from another site:
+  then «Über GitHub laden» commits `data/bib-requests/<id>.json`, the workflow `bib-fetch.yml` downloads the
+  file into `data/snapshot/bib-<id>.bib` and the studio shows it (token permission «Contents» is enough). Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
   headings). Same APA 6 formatting as the reference list.
 - **Start and remove:** the left pane starts with «Leere Story» (nothing yet, with suggested blocks that can be
   added with + or dismissed with ×) or «Storymap» (the template: cover, one chapter, Quellen and Nachweise).
