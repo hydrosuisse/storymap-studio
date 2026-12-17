@@ -44,7 +44,7 @@ export async function loadBib(b, { refresh = false } = {}) {
   }
   // fallback: the copy the last build downloaded
   if (r.error && (b.source === "link" || b.source === "zotero")) {
-    const snap = await readRepoText(`data/snapshot/bib-${b.id}.bib`).catch(() => "");
+    const snap = await readSnapshot(b.id);
     if (snap) r = { bib: snap, blocked: r.blocked, note: (r.blocked ? "Der Browser darf den Link nicht direkt laden." : r.error) + " Angezeigt wird die zuletzt über GitHub geladene Fassung." };
   }
   r.at = new Date();
@@ -52,32 +52,44 @@ export async function loadBib(b, { refresh = false } = {}) {
   return r;
 }
 
+// copy of the last download: on the draft branch, else on the main branch (where the
+// daily build and «Fetch bibliography» keep it)
+async function readSnapshot(id) {
+  const path = `data/snapshot/bib-${id}.bib`;
+  if (state.mode !== "github") return readRepoText(path).catch(() => "");
+  for (const br of [...new Set([state.branch, state.main])]) {
+    const t = await state.gh.readText(path, br).catch(() => null);
+    if (t) return t;
+  }
+  return "";
+}
+
 // The browser may not load the file (no CORS on OneDrive/SharePoint and others): ask the
-// story repository to fetch it. The studio commits data/bib-requests/<id>.json (needs only
-// the «Contents» permission of the token); the workflow bib-fetch.yml downloads the file,
-// commits data/snapshot/bib-<id>.bib and the studio waits for it.
+// story repository to fetch it. The studio commits data/bib-requests/<id>.json to the main
+// branch (where the workflow surely exists; the token's «Contents» permission is enough);
+// bib-fetch.yml downloads the file to data/snapshot/bib-<id>.bib and answers with
+// data/bib-requests/<id>.done.txt or <id>.error.txt (first line: time of the request).
 export async function requestViaGitHub(b, onStatus = () => {}) {
   if (state.mode !== "github") throw new Error("Nur mit einem verbundenen Repository möglich (nicht in der Demo).");
-  const snapPath = `data/snapshot/bib-${b.id}.bib`;
-  const before = await state.gh.fileSha(snapPath, state.branch).catch(() => null);
+  const br = state.main;
   const req = { id: b.id, source: b.source, link: b.link || "", url: b.url || "", secret: b.secret || "", at: new Date().toISOString() };
   onStatus("Auftrag an GitHub …");
-  await state.gh.commit(state.branch, `Bibliografie ${b.id}: Datei über GitHub laden`,
+  await state.gh.commit(br, `Bibliografie ${b.id}: Datei über GitHub laden`,
     [{ path: `data/bib-requests/${b.id}.json`, content: utf8ToB64(JSON.stringify(req, null, 2) + "\n") }]);
   const t0 = Date.now();
   while (Date.now() - t0 < 4 * 60 * 1000) {
     await new Promise((res) => setTimeout(res, 6000));
-    const s = Math.round((Date.now() - t0) / 1000);
-    onStatus(`GitHub lädt die Datei … (${s} s, meist unter einer Minute)`);
-    const failed = await state.gh.readText(`data/bib-requests/${b.id}.error.txt`, state.branch).catch(() => null);
-    if (failed && failed.includes(req.at)) throw new Error(failed.split("\n").slice(1).join(" ").trim() || "Download fehlgeschlagen.");
-    const now = await state.gh.fileSha(snapPath, state.branch).catch(() => null);
-    if (now && now !== before) {
-      const bib = await state.gh.readText(snapPath, state.branch);
+    onStatus(`GitHub lädt die Datei … (${Math.round((Date.now() - t0) / 1000)} s, meist unter einer Minute)`);
+    const [done, failed] = await Promise.all([
+      state.gh.readText(`data/bib-requests/${b.id}.done.txt`, br).catch(() => null),
+      state.gh.readText(`data/bib-requests/${b.id}.error.txt`, br).catch(() => null)]);
+    if (failed && failed.startsWith(req.at)) throw new Error("GitHub konnte die Datei nicht laden: " + failed.split("\n").slice(1).join(" ").trim());
+    if (done && done.startsWith(req.at)) {
+      const bib = await state.gh.readText(`data/snapshot/bib-${b.id}.bib`, br);
       const r = { bib, at: new Date(), viaGitHub: true };
       cache.set(sourceId(b), r);
       return r;
     }
   }
-  throw new Error("Keine Antwort nach 4 Minuten. Unter Actions → «Fetch bibliography» im Repository nachsehen.");
+  throw new Error(`Keine Antwort nach 4 Minuten. Im Repository unter Actions → «Fetch bibliography» prüfen, ob ein Lauf auf «${br}» gestartet wurde (die Datei .github/workflows/bib-fetch.yml muss auf «${br}» liegen).`);
 }
