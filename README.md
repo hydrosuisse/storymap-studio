@@ -62,9 +62,12 @@ Unsaved changes are also kept in the browser (local draft) and offered again the
   search field that filters while the reader types (author, title, year, journal, keywords, abstract; every word
   must match, accents and case ignored, hits highlighted, «show more» for long lists, keywords clickable).
   Source: a **Zotero** group library or collection online (fetched again with every daily build via the Zotero
-  web API in BibLaTeX format, last copy kept in `data/snapshot/bib-<id>.bib`), a **.bib file** in the repository
+  web API in BibLaTeX format, last copy kept in `data/snapshot/bib-<id>.bib`), a **link** to a .bib file (direct
+  download link; share links of Dropbox, Google Drive, OneDrive/SharePoint, Nextcloud and GitHub are converted),
+  a **.bib file** in the repository
   (Zotero «BibLaTeX» / Better BibLaTeX export, Citavi, JabRef) or the story's own `quellen.bib`.
-  Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
+  Zotero and link sources are checked every hour by the story repo (`bib-check.yml`); when the file changed, the
+  site is rebuilt. Filters: keywords (Zotero tags), excluded keywords, entry types, years. Sorting: APA or newest first (with year
   headings). Same APA 6 formatting as the reference list.
 - **Start and remove:** the left pane starts with «Leere Story» (nothing yet, with suggested blocks that can be
   added with + or dismissed with ×) or «Storymap» (the template: cover, one chapter, Quellen and Nachweise).

@@ -125,7 +125,10 @@ export function schema(b) {
         { key: "title", label: "Titel (leer = ohne Titel)", type: "i18n" },
         { key: "intro", label: "Einleitung (optional)", type: "i18nArea", rows: 2 },
         { key: "source", label: "Woher kommen die Einträge?", type: "seg",
-          options: [["zotero", "Zotero online"], ["file", ".bib-Datei"], ["library", "Bibliothek der Story"]] },
+          options: [["zotero", "Zotero online"], ["link", "Link zu .bib"], ["file", ".bib-Datei"], ["library", "Bibliothek der Story"]] },
+        { key: "link", label: "Direkter Download-Link zur .bib-Datei", type: "url", show: (o) => o.source === "link", required: true,
+          placeholder: "https://…/literatur.bib",
+          help: "Der Link muss die Datei selbst liefern, nicht eine Webseite. Freigabelinks von Dropbox, Google Drive, OneDrive/SharePoint, Nextcloud und GitHub werden automatisch in Download-Links umgewandelt. Das Story-Repository prüft den Link jede Stunde und baut die Seite neu, sobald sich die Datei geändert hat." },
         { key: "url", label: "Adresse der Zotero-Bibliothek oder -Sammlung", type: "url", show: z, required: true,
           placeholder: "https://www.zotero.org/groups/12345/name/collections/ABCD1234",
           help: "Gruppenbibliothek oder Sammlung: Adresse aus dem Browser kopieren. Persönliche Bibliothek: https://api.zotero.org/users/<Benutzer-ID>/items/top. Der Build holt die Einträge jeden Tag neu (BibLaTeX-Export von Zotero) und behält die letzte Fassung als Reserve." },
@@ -276,9 +279,10 @@ function bibProbe(b, changed) {
   const show = (r) => {
     if (r.error) { out.innerHTML = `<span class="warn">${esc(r.error)}</span>`; return; }
     const n = parseBib(r.bib).size;
-    out.innerHTML = `<span class="ok">✓ ${n} Einträge geladen</span> <span class="muted small">(${r.at ? r.at.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : ""})</span>`;
+    out.innerHTML = `<span class="${r.note ? "warn" : "ok"}">${r.note ? "" : "✓ "}${n} Einträge geladen</span> <span class="muted small">(${r.at ? r.at.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : ""})</span>` +
+      (r.note ? `<p class="f-help">${esc(r.note)}</p>` : "");
   };
-  const go = h("button", { type: "button", class: "btn btn-small" }, b.source === "zotero" ? "Jetzt laden" : "Datei prüfen");
+  const go = h("button", { type: "button", class: "btn btn-small" }, b.source === "file" ? "Datei prüfen" : "Jetzt laden");
   go.addEventListener("click", async () => {
     out.textContent = "Lade Einträge …";
     show(await loadBib(b, { refresh: true }));
@@ -322,7 +326,7 @@ function bibCard(b, lang, orig) {
     const hits = q.value ? items.filter((it) => matchQuery(it.s, q.value)) : items;
     list.innerHTML = hits.slice(0, 5).map((it) => `<li lang="${it.lang}">${it.html}</li>`).join("") ||
       `<li class="muted">${items.length ? "Keine Treffer." : "Keine Einträge."}</li>`;
-    const src = b.source === "zotero" ? "Zotero" : b.source === "file" ? (b.file || "").split("/").pop() || ".bib-Datei" : "quellen.bib";
+    const src = b.source === "zotero" ? "Zotero" : b.source === "link" ? "Link" : b.source === "file" ? (b.file || "").split("/").pop() || ".bib-Datei" : "quellen.bib";
     meta.textContent = b.type === "bibsearch"
       ? `${q.value ? hits.length + " Treffer · " : ""}${items.length} von ${total} Einträgen als «shared» markiert · quellen.bib · Leser sehen nur das Suchfeld`
       : `${q.value ? hits.length + " Treffer · " : ""}${items.length} Einträge angezeigt` + (total !== items.length ? ` (von ${total} in der Bibliothek)` : "") + ` · ${src}`;
@@ -334,6 +338,7 @@ function bibCard(b, lang, orig) {
     if (r.error) { meta.textContent = r.error; list.innerHTML = ""; return; }
     const res = bibEntries(r.bib, bibOpts(b, orig));
     items = res.items; total = res.total; draw();
+    if (r.note) head.querySelector(".sum-body").appendChild(h("div", { class: "warn small" }, r.note));
   });
   return h("div", { class: "bib-card" }, head, q, list);
 }

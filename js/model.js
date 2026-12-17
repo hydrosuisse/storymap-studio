@@ -60,7 +60,7 @@ export function newBlock(type, lang = "de") {
     case "tour": return { id, type, basemap: "color", terrain: true, exaggeration: 1.3, narrativeWidth: 36, panel: "left", legend: true, layers: [],
       slides: [newSlide(lang)] };
     case "bibliography": return { id, type, title: t(lang === "fr" ? "Bibliographie" : "Bibliografie"), intro: t(""),
-      source: "zotero", file: "", url: "", secret: "",
+      source: "zotero", file: "", url: "", link: "", secret: "",
       filter: { keywords: "", excludeKeywords: "", types: "", yearFrom: null, yearTo: null },
       sort: "author", groupByYear: true, showAbstract: true, showKeywords: true, searchAbstract: true, pageSize: 25 };
     case "bibsearch": return { id, type, title: t(""), intro: t(""), source: "library",
@@ -285,8 +285,8 @@ export function checks(story, citer, langs) {
   for (const { b, ch } of allBlocks(story)) {
     if (b.type === "embed" && !b.url) out.push({ level: "error", view: "write", ref: b.id, text: `Einbettung ohne Adresse (Kapitel «${tget(ch.nav, orig, true)}»)` });
     if (b.type === "video" && !(b.url || b.file)) out.push({ level: "error", view: "write", ref: b.id, text: `Video ohne Link oder Datei (Kapitel «${tget(ch.nav, orig, true)}»)` });
-    if (b.type === "bibliography" && ((b.source === "zotero" && !b.url) || (b.source === "file" && !b.file)))
-      out.push({ level: "error", view: "write", ref: b.id, text: `Bibliografie ohne ${b.source === "zotero" ? "Zotero-Adresse" : ".bib-Datei"} (Kapitel «${tget(ch.nav, orig, true)}»)` });
+    if (b.type === "bibliography" && ((b.source === "zotero" && !b.url) || (b.source === "file" && !b.file) || (b.source === "link" && !b.link)))
+      out.push({ level: "error", view: "write", ref: b.id, text: `Bibliografie ohne ${b.source === "zotero" ? "Zotero-Adresse" : b.source === "link" ? "Link zur .bib-Datei" : ".bib-Datei"} (Kapitel «${tget(ch.nav, orig, true)}»)` });
     if (b.type === "chart" && !b.template && !(b.custom && b.custom.url)) out.push({ level: "error", view: "write", ref: b.id, text: `Live-Grafik ohne Datenquelle (Kapitel «${tget(ch.nav, orig, true)}»)` });
   }
   return out;

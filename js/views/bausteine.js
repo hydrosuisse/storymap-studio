@@ -58,7 +58,7 @@ function cardHtml(ch, b, lang, orig) {
   switch (b.type) {
     case "text": title = stripTags(tget(b.html, lang, orig)).slice(0, 110) + "…"; break;
     case "subheading": title = tget(b.text, lang, orig); break;
-    case "bibliography": title = tget(b.title, lang, orig) || "Bibliografie"; detail = b.source === "zotero" ? "Zotero: " + (b.url || "noch keine Adresse") : b.source === "file" ? (b.file || "noch keine Datei") : "quellen.bib"; break;
+    case "bibliography": title = tget(b.title, lang, orig) || "Bibliografie"; detail = b.source === "zotero" ? "Zotero: " + (b.url || "noch keine Adresse") : b.source === "link" ? "Link: " + (b.link || "noch kein Link") : b.source === "file" ? (b.file || "noch keine Datei") : "quellen.bib"; break;
     case "bibsearch": title = tget(b.title, lang, orig) || "Literatursuche"; detail = "Suchfeld · «shared»-Einträge aus quellen.bib"; break;
     case "abstract": title = tget(b.title, lang, orig); detail = stripTags(tget(b.html, lang, orig)).slice(0, 90) + "…"; break;
     case "image": title = tget(b.caption, lang, orig) || b.src; detail = b.credit && b.credit.author ? `Bildnachweis: ${b.credit.author} ${b.credit.year || ""}` : "Bildnachweis fehlt";
