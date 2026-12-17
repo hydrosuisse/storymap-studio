@@ -128,7 +128,7 @@ export function schema(b) {
           options: [["zotero", "Zotero online"], ["link", "Link zu .bib"], ["file", ".bib-Datei"], ["library", "Bibliothek der Story"]] },
         { key: "link", label: "Direkter Download-Link zur .bib-Datei", type: "url", show: (o) => o.source === "link", required: true,
           placeholder: "https://…/literatur.bib",
-          help: "Der Link muss die Datei selbst liefern, nicht eine Webseite. Freigabelinks von Dropbox, Google Drive, OneDrive/SharePoint, Nextcloud und GitHub werden automatisch in Download-Links umgewandelt. Das Story-Repository prüft den Link jede Stunde und baut die Seite neu, sobald sich die Datei geändert hat." },
+          help: "Der Link muss die Datei selbst liefern, nicht eine Webseite. Freigabelinks von Dropbox, Google Drive, OneDrive/SharePoint, Nextcloud und GitHub werden automatisch in Download-Links umgewandelt. Einmal täglich (beim morgendlichen Build) wird die Datei neu geladen; Änderungen sind dann auf der Seite." },
         { key: "url", label: "Adresse der Zotero-Bibliothek oder -Sammlung", type: "url", show: z, required: true,
           placeholder: "https://www.zotero.org/groups/12345/name/collections/ABCD1234",
           help: "Gruppenbibliothek oder Sammlung: Adresse aus dem Browser kopieren. Persönliche Bibliothek: https://api.zotero.org/users/<Benutzer-ID>/items/top. Der Build holt die Einträge jeden Tag neu (BibLaTeX-Export von Zotero) und behält die letzte Fassung als Reserve." },

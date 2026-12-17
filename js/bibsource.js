@@ -3,7 +3,7 @@
 //   file     its own .bib file in the repository (e.g. a Zotero / Better BibTeX export)
 //   zotero   a Zotero library or collection online (Zotero web API, format=biblatex)
 //   link     a .bib file behind a direct download link
-// zotero and link: the story repo checks them every hour and rebuilds when they changed;
+// zotero and link: the story repo's daily build downloads them again (new entries go online the next morning);
 // the last downloaded copy is data/snapshot/bib-<id>.bib (also the studio's fallback when
 // the browser may not load the address itself)
 import { state, readRepoText } from "./state.js";
